@@ -1,0 +1,511 @@
+# Low Level System Design — Weather Tracking Agent
+
+## 1. System Overview
+
+A full-stack weather assistant with an **AI Agent** (Gemini + LangGraph) that can fetch weather, send emails, and log to Google Sheets — all via natural language.
+
+```mermaid
+graph TB
+    subgraph Client["Client (React + Vite)"]
+        App["App.jsx"]
+        Nav["Navbar"]
+        Pages["Today / Tomorrow / Forecast"]
+        Chat["ChatWindow"]
+        API["api.js (HTTP Client)"]
+    end
+
+    subgraph Server["Server (Express.js)"]
+        Entry["index.js (Express App)"]
+        WR["routes/weather.js"]
+        CR["routes/chat.js"]
+        AR["routes/gmailAuth.js"]
+
+        subgraph Agent["AI Agent Layer"]
+            AgentIdx["agent/index.js"]
+            Graph["agent/graph.js (LangGraph)"]
+            Tools["agent/tools.js"]
+        end
+
+        subgraph Services["Service Layer"]
+            WS["services/weather.js"]
+            AS["services/advice.js"]
+            GS["services/gmail.js"]
+            SS["services/sheets.js"]
+            CS["services/chat.js"]
+        end
+
+        Jobs["jobs/daily.js (Cron)"]
+        Logger["utils/logger.js (Winston)"]
+    end
+
+    subgraph External["External APIs"]
+        OW["OpenWeather API"]
+        Gemini["Google Gemini API"]
+        Gmail["Gmail API (OAuth2)"]
+        Sheets["Google Sheets API"]
+    end
+
+    Chat --> API
+    Pages --> API
+    API -->|HTTP| WR
+    API -->|HTTP| CR
+    CR --> AgentIdx
+    AgentIdx --> Graph
+    Graph --> Gemini
+    Graph --> Tools
+    Tools --> WS & GS & SS
+    CR -->|fallback| CS
+    CS --> WS & AS
+    WR --> WS & AS
+    WS --> OW
+    GS --> Gmail
+    SS --> Sheets
+    Jobs --> WS & AS & GS & SS
+```
+
+---
+
+## 2. Directory Structure
+
+```
+advance weather tracking agent/
+├── client/                        # React frontend (Vite)
+│   └── src/
+│       ├── App.jsx                # Root component, router, city state
+│       ├── main.jsx               # Entry point
+│       ├── index.css              # Global styles (19KB)
+│       ├── components/
+│       │   ├── Navbar.jsx         # Navigation + city input
+│       │   ├── ChatWindow.jsx     # AI agent chat widget
+│       │   ├── WeatherCard.jsx    # Current weather display
+│       │   ├── AdvicePanel.jsx    # Advice tips display
+│       │   └── ForecastChart.jsx  # 5-day forecast chart
+│       ├── pages/
+│       │   ├── Today.jsx          # Current weather page
+│       │   ├── Tomorrow.jsx       # Tomorrow forecast page
+│       │   └── Forecast.jsx       # 5-day forecast page
+│       ├── services/
+│       │   └── api.js             # HTTP client (fetchJSON/postJSON)
+│       └── utils/
+│
+├── server/                        # Express.js backend
+│   └── src/
+│       ├── index.js               # Express app, middleware, routes
+│       ├── config.js              # Environment config loader
+│       ├── routes/
+│       │   ├── weather.js         # GET /api/weather/{today,tomorrow,forecast}
+│       │   ├── chat.js            # POST /api/chat
+│       │   └── gmailAuth.js       # GET /api/auth/gmail (OAuth2 flow)
+│       ├── agent/
+│       │   ├── index.js           # processMessage(), isAgentAvailable()
+│       │   ├── graph.js           # LangGraph state machine + Gemini
+│       │   └── tools.js           # Tool definitions (4 tools)
+│       ├── services/
+│       │   ├── weather.js         # OpenWeather API client
+│       │   ├── advice.js          # Rule-based advice engine
+│       │   ├── gmail.js           # Gmail API (OAuth2) email sender
+│       │   ├── sheets.js          # Google Sheets API logger
+│       │   └── chat.js            # Legacy rule-based chat
+│       ├── jobs/
+│       │   └── daily.js           # Cron job (7AM daily)
+│       └── utils/
+│           └── logger.js          # Winston logger (console + file)
+```
+
+---
+
+## 3. Module Design (Class-Level)
+
+### 3.1 Server Entry — [index.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/index.js)
+
+| Concern | Detail |
+|---|---|
+| Framework | Express.js |
+| Middleware | CORS (dev: localhost:5173/3000), JSON parser (1MB limit), request logger |
+| Routes | `/api/weather/*`, `/api/chat`, `/api/auth/gmail`, `/api/health`, `/api/trigger-daily` |
+| Startup | Binds port → initializes cron scheduler |
+
+### 3.2 Config — [config.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/config.js)
+
+Loads all secrets from [.env](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/.env) via `dotenv`:
+
+```js
+config = {
+  port: number,
+  nodeEnv: string,
+  openWeather: { apiKey, baseUrl, defaultCity, units },
+  gmail:       { clientId, clientSecret, refreshToken, user, recipient },
+  googleSheets:{ sheetId, serviceAccountEmail, privateKey },
+  gemini:      { apiKey },
+  cron:        { schedule },
+}
+```
+
+### 3.3 Weather Service — [weather.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/services/weather.js)
+
+| Function | Input | Output | External Call |
+|---|---|---|---|
+| [getCurrentWeather(city?)](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/services/weather.js#72-92) | city string | Normalized weather object | `GET /weather?q={city}` |
+| [getTomorrowWeather(city?)](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/services/weather.js#120-151) | city string | `{ city, country, items[] }` | `GET /forecast?q={city}` |
+| [getDailyForecast(city?)](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/services/weather.js#152-206) | city string | `{ city, country, daily[] }` | `GET /forecast?q={city}` |
+| [getForecast(city?)](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/client/src/services/api.js#52-59) | city string | `{ city, country, items[] }` | `GET /forecast?q={city}` |
+
+**Normalized Weather Shape:**
+```js
+{
+  city, country, temp, feelsLike, tempMin, tempMax,
+  humidity, pressure, wind: { speed, deg },
+  weather: { main, description, icon },
+  visibility, clouds, sunrise, sunset, dt, timezone
+}
+```
+
+### 3.4 Advice Engine — [advice.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/services/advice.js)
+
+Pure function, no external calls. Rule-based decision tree:
+
+```mermaid
+flowchart TD
+    W["weather input"] --> R{Rain/Drizzle/Storm?}
+    R -->|yes| U["☂️ Umbrella tip"]
+    W --> T1{temp > 30°C?}
+    T1 -->|yes| H["💧 Hydration tip"]
+    W --> T2{temp < 10°C?}
+    T2 -->|yes| V["🍊 Vitamin C tip"]
+    W --> T3{temp range?}
+    T3 -->|≤0| C1["🧥 Bundle Up"]
+    T3 -->|1-10| C2["🧥 Dress Warmly"]
+    T3 -->|11-20| C3["👕 Light Layers"]
+    T3 -->|21-30| C4["😎 Light & Breezy"]
+    T3 -->|>30| C5["🥵 Beat the Heat"]
+    W --> T4{temp > 25 & !rain?}
+    T4 -->|yes| S["🧴 Sunscreen tip"]
+    W --> T5{wind > 10 m/s?}
+    T5 -->|yes| WD["💨 Wind advisory"]
+```
+
+**Output:** `{ tips: [{category, icon, title, message}], summary: string }`
+
+### 3.5 AI Agent — LangGraph State Machine
+
+#### [agent/graph.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/agent/graph.js) — The Core
+
+```mermaid
+stateDiagram-v2
+    [*] --> agent: __start__
+    agent --> tools: tool_calls detected
+    agent --> [*]: no tool_calls (END)
+    tools --> agent: tool results
+    
+    state agent {
+        [*] --> CallGemini
+        CallGemini --> ReturnResponse
+        note right of CallGemini: System prompt + messages → Gemini 2.5 Flash
+    }
+    
+    state tools {
+        [*] --> ExecuteToolCalls
+        ExecuteToolCalls --> ReturnResults
+        note right of ExecuteToolCalls: ToolNode auto-dispatches to matching tool
+    }
+```
+
+| Component | Detail |
+|---|---|
+| Model | `gemini-2.5-flash`, temp=0.7, maxTokens=1024 |
+| State | `MessagesAnnotation` (append-only message list) |
+| Nodes | [agent](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/agent/graph.js#48-57) (LLM call), `tools` (tool execution) |
+| Edges | `__start__→agent`, `agent→tools` (conditional), `tools→agent` |
+
+#### [agent/tools.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/agent/tools.js) — 4 Tools
+
+| Tool Name | Schema (Zod) | Action |
+|---|---|---|
+| `get_weather` | `{ city: string }` | Fetch current weather + advice |
+| `get_forecast` | `{ city: string }` | Fetch 5-day forecast |
+| `send_email` | `{ city: string, recipientEmail?: string }` | Fetch weather → build HTML → Gmail API send |
+| `log_to_sheet` | `{ city: string }` | Fetch weather → append row to Google Sheet |
+
+All tools return `JSON.stringify({ success, ...data })`.
+
+#### [agent/index.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/agent/index.js) — Orchestrator
+
+| Function | Purpose |
+|---|---|
+| [processMessage(message, history)](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/agent/index.js#35-84) | Builds message array → invokes graph → extracts reply + toolActions |
+| [isAgentAvailable()](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/agent/index.js#85-91) | Returns `true` if Gemini API key is configured |
+| [extractToolActions(messages)](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/agent/index.js#17-34) | Scans all messages for `tool_calls` arrays |
+
+### 3.6 Gmail Service — [gmail.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/services/gmail.js)
+
+```mermaid
+sequenceDiagram
+    participant Caller
+    participant Gmail as gmail.js
+    participant API as Gmail API
+    
+    Caller->>Gmail: sendDailyEmail(weather, advice, recipient?)
+    Gmail->>Gmail: getGmailClient() [lazy init OAuth2]
+    Gmail->>Gmail: buildEmailHTML(weather, advice)
+    Gmail->>Gmail: createRawEmail({from, to, subject, html})
+    Note over Gmail: MIME encode headers (RFC 2047)<br/>Base64url encode body
+    Gmail->>API: gmail.users.messages.send({raw})
+    API-->>Gmail: { id: messageId }
+    Gmail-->>Caller: { sent: true, messageId }
+```
+
+**Auth:** OAuth2 with `clientId` + `clientSecret` + `refreshToken` (auto-refresh).
+
+### 3.7 Sheets Service — [sheets.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/services/sheets.js)
+
+| Function | Purpose |
+|---|---|
+| [getSheetsClient()](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/services/sheets.js#7-37) | Lazy-init JWT auth with service account |
+| [ensureHeaders()](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/services/sheets.js#38-63) | Creates header row if Sheet1!A1:H1 is empty |
+| [appendRow(weather, advice)](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/services/sheets.js#64-109) | Appends `[Date, Time, City, Temp, Humidity, Weather, Wind, Advice]` |
+
+### 3.8 Legacy Chat — [chat.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/services/chat.js)
+
+Fallback when AI agent is unavailable or fails. No LLM — pure regex:
+
+| Function | Purpose |
+|---|---|
+| [extractCity(message, fallback)](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/services/chat.js#35-70) | Regex patterns: `in <city>`, `for <city>`, known city list (50+) |
+| [detectIntent(message)](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/services/chat.js#71-89) | Regex match → `today/tomorrow/forecast/advice/greeting/help/unknown` |
+| [processMessage(message, city)](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/agent/index.js#35-84) | Intent switch → fetch weather → format markdown response |
+
+### 3.9 Cron Job — [daily.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/jobs/daily.js)
+
+Runs at `0 7 * * *` (7:00 AM daily):
+
+```
+1. getCurrentWeather(defaultCity)
+2. generateAdvice(weather)
+3. sendDailyEmail(weather, advice)  ← non-blocking
+4. appendRow(weather, advice)       ← non-blocking
+```
+
+### 3.10 Logger — [logger.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/utils/logger.js)
+
+Winston logger with 3 transports:
+
+| Transport | Destination | Level |
+|---|---|---|
+| Console | stdout (colorized) | debug (dev) / info (prod) |
+| File | `logs/error.log` | error only |
+| File | `logs/combined.log` | all |
+
+Max file size: 5MB, max files: 3 (rotation).
+
+---
+
+## 4. API Endpoints
+
+| Method | Path | Handler | Description |
+|---|---|---|---|
+| `GET` | `/api/weather/today?city=` | [routes/weather.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/routes/weather.js) | Current weather + advice |
+| `GET` | `/api/weather/tomorrow?city=` | [routes/weather.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/routes/weather.js) | Tomorrow forecast + advice |
+| `GET` | `/api/weather/forecast?city=` | [routes/weather.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/routes/weather.js) | 5-day daily forecast + advice |
+| `POST` | `/api/chat` | [routes/chat.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/routes/chat.js) | AI agent chat (body: `{message, city?, history?}`) |
+| `GET` | `/api/auth/gmail` | [routes/gmailAuth.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/routes/gmailAuth.js) | Redirect to Google OAuth2 consent |
+| `GET` | `/api/auth/gmail/callback` | [routes/gmailAuth.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/routes/gmailAuth.js) | Exchange code → display refresh token |
+| `GET` | `/api/health` | [index.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/index.js) | Health check |
+| `POST` | `/api/trigger-daily` | [index.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/index.js) | Manually trigger daily job |
+
+---
+
+## 5. Sequence Diagrams
+
+### 5.1 Chat Request (AI Agent Path)
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI as ChatWindow
+    participant API as api.js
+    participant Chat as routes/chat.js
+    participant Agent as agent/index.js
+    participant Graph as LangGraph
+    participant Gemini as Gemini 2.5 Flash
+    participant Tools as ToolNode
+    participant WS as weather.js
+    participant GS as gmail.js
+    participant OW as OpenWeather
+
+    User->>UI: Types "Send Delhi weather email to x@gmail.com"
+    UI->>API: api.sendMessage(text, city, history)
+    API->>Chat: POST /api/chat {message, history}
+    Chat->>Agent: processMessage(message, history)
+    Agent->>Graph: graph.invoke({messages})
+    
+    Note over Graph: Loop 1: Agent Node
+    Graph->>Gemini: [SystemPrompt, ...history, HumanMessage]
+    Gemini-->>Graph: AIMessage with tool_calls: [{name:"send_email", args:{city:"Delhi", recipientEmail:"x@gmail.com"}}]
+    
+    Note over Graph: shouldContinue → "tools"
+    Graph->>Tools: Execute send_email
+    Tools->>WS: getCurrentWeather("Delhi")
+    WS->>OW: GET /weather?q=Delhi
+    OW-->>WS: Weather data
+    WS-->>Tools: Normalized weather
+    Tools->>GS: sendDailyEmail(weather, advice, "x@gmail.com")
+    GS-->>Tools: {sent: true, messageId}
+    Tools-->>Graph: ToolMessage: JSON result
+    
+    Note over Graph: Loop 2: Agent Node
+    Graph->>Gemini: [...messages, ToolMessage]
+    Gemini-->>Graph: AIMessage: "✅ Email sent!"
+    
+    Note over Graph: shouldContinue → END
+    Graph-->>Agent: {messages: [...]}
+    Agent-->>Chat: {reply, type, toolActions}
+    Chat-->>API: {success: true, data}
+    API-->>UI: data
+    UI-->>User: Shows reply + tool badges
+```
+
+### 5.2 Chat Request (Legacy Fallback Path)
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Chat as routes/chat.js
+    participant Agent as agent/index.js
+    participant Legacy as services/chat.js
+    participant WS as weather.js
+
+    User->>Chat: POST /api/chat {message}
+    Chat->>Agent: processMessage()
+    Agent-->>Chat: throws Error (Gemini 429)
+    Note over Chat: Fallback to legacy
+    Chat->>Legacy: processMessage(message, city)
+    Legacy->>Legacy: detectIntent() → "today"
+    Legacy->>Legacy: extractCity() → "Tokyo"
+    Legacy->>WS: getCurrentWeather("Tokyo")
+    WS-->>Legacy: weather data
+    Legacy-->>Chat: {reply: "**Tokyo** — 5°C...", type: "weather"}
+    Chat-->>User: Response (no email capability)
+```
+
+---
+
+## 6. Data Flow Diagrams
+
+### 6.1 Weather Data Pipeline
+
+```mermaid
+flowchart LR
+    OW["OpenWeather API<br/>(raw JSON)"] -->|axios GET| N["normalizeCurrentWeather()"]
+    N --> W["Normalized Weather Object"]
+    W --> A["generateAdvice(weather)"]
+    A --> Tips["{ tips[], summary }"]
+    
+    W --> R1["API Response"]
+    Tips --> R1
+    W --> E["buildEmailHTML()"]
+    Tips --> E
+    E --> HTML["Styled Email HTML"]
+    W --> S["appendRow()"]
+    Tips --> S
+    S --> Sheet["Google Sheet Row"]
+```
+
+### 6.2 Authentication Flows
+
+```mermaid
+flowchart TB
+    subgraph Gmail["Gmail API (OAuth2)"]
+        G1["Client ID + Secret"] --> G2["OAuth2 Consent"]
+        G2 --> G3["Refresh Token"]
+        G3 --> G4["Auto-refresh Access Token"]
+        G4 --> G5["gmail.users.messages.send()"]
+    end
+    
+    subgraph Sheets["Google Sheets API (JWT)"]
+        S1["Service Account Email + Private Key"] --> S2["JWT Sign"]
+        S2 --> S3["auth.authorize()"]
+        S3 --> S4["sheets.spreadsheets.values.append()"]
+    end
+    
+    subgraph Gemini["Gemini API (API Key)"]
+        K1["GEMINI_API_KEY"] --> K2["ChatGoogleGenerativeAI"]
+        K2 --> K3["model.invoke()"]
+    end
+```
+
+---
+
+## 7. Client Architecture
+
+### 7.1 Component Tree
+
+```mermaid
+graph TD
+    App["App.jsx<br/>state: city"]
+    App --> Nav["Navbar<br/>props: city, onCityChange"]
+    App --> Router["React Router"]
+    Router --> Today["Today.jsx<br/>api.getToday(city)"]
+    Router --> Tomorrow["Tomorrow.jsx<br/>api.getTomorrow(city)"]
+    Router --> Forecast["Forecast.jsx<br/>api.getForecast(city)"]
+    App --> ChatWin["ChatWindow.jsx<br/>state: messages, input, isOpen, isLoading"]
+    
+    Today --> WC["WeatherCard"]
+    Today --> AP["AdvicePanel"]
+    Tomorrow --> WC2["WeatherCard"]
+    Tomorrow --> AP2["AdvicePanel"]
+    Forecast --> FC["ForecastChart"]
+```
+
+### 7.2 State Management
+
+| Component | State | Source |
+|---|---|---|
+| [App](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/client/src/App.jsx#9-25) | `city` (string) | User input via Navbar |
+| [ChatWindow](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/client/src/components/ChatWindow.jsx#12-166) | `messages[]`, `input`, `isOpen`, `isLoading` | Local useState |
+| Pages | Weather/forecast data | Fetched via [api.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/client/src/services/api.js) on mount/city change |
+
+No global state library — props are drilled from [App](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/client/src/App.jsx#9-25) (single level deep).
+
+### 7.3 API Client — [api.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/client/src/services/api.js)
+
+| Method | API Call | Used By |
+|---|---|---|
+| `api.getToday(city)` | `GET /api/weather/today?city=` | Today.jsx |
+| `api.getTomorrow(city)` | `GET /api/weather/tomorrow?city=` | Tomorrow.jsx |
+| `api.getForecast(city)` | `GET /api/weather/forecast?city=` | Forecast.jsx |
+| `api.sendMessage(msg, city, history)` | `POST /api/chat` | ChatWindow.jsx |
+| `api.getHealth()` | `GET /api/health` | — |
+
+---
+
+## 8. Error Handling Strategy
+
+| Layer | Strategy |
+|---|---|
+| **Weather Service** | Throws with `error.response.data.message`, caught by routes |
+| **Routes** | try/catch → 404 if "not found" in message, else 500 |
+| **AI Agent** | Agent failure → catch in [chat.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/server/src/routes/chat.js) → fallback to legacy chat |
+| **Gmail/Sheets** | Gmail: throws on failure. Sheets: throws on failure. Both wrapped in try/catch by callers |
+| **Daily Job** | Email & sheet errors are non-blocking (logged, not thrown) |
+| **Client** | [api.js](file:///Users/ayushsingharyan/Downloads/advance%20weather%20tracking%20agent/client/src/services/api.js) checks `response.ok && data.success`, throws `Error(data.error)` |
+
+---
+
+## 9. External Dependencies
+
+| Package | Purpose | Layer |
+|---|---|---|
+| `express` | HTTP server | Server |
+| `cors` | Cross-origin requests | Server |
+| `axios` | HTTP client for OpenWeather | Server |
+| `googleapis` | Gmail API + Sheets API | Server |
+| `@langchain/langgraph` | State machine for agent | Server |
+| `@langchain/google-genai` | Gemini LLM integration | Server |
+| `@langchain/core` | Messages, tools, schemas | Server |
+| `zod` | Tool schema validation | Server |
+| `winston` | Structured logging | Server |
+| `node-cron` | Scheduled daily job | Server |
+| `dotenv` | Environment variables | Server |
+| `react` + `react-dom` | UI framework | Client |
+| `react-router-dom` | Client-side routing | Client |
+| `lucide-react` | Icons | Client |

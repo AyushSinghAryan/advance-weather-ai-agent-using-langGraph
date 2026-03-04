@@ -1,0 +1,36 @@
+{
+  "name": "weather-assistant-server",
+  "version": "1.0.0",
+  "description": "Automated weather assistant backend with OpenWeather, Gmail, and Google Sheets integration",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "jest --verbose --forceExit"
+  },
+  "keywords": [
+    "weather",
+    "assistant",
+    "openweather",
+    "gmail",
+    "google-sheets"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@langchain/core": "^1.1.28",
+    "@langchain/google-genai": "^2.1.20",
+    "@langchain/langgraph": "^1.1.5",
+    "axios": "^1.7.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.0",
+    "express": "^4.21.0",
+    "googleapis": "^144.0.0",
+    "node-cron": "^3.0.3",
+    "winston": "^3.14.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0"
+  }
+}
