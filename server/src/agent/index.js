@@ -1,4 +1,4 @@
-const { HumanMessage } = require('@langchain/core/messages');
+const { HumanMessage, AIMessage } = require('@langchain/core/messages');
 const { createAgentGraph } = require('./graph');
 const logger = require('../utils/logger');
 
@@ -52,7 +52,7 @@ async function processMessage(message, conversationHistory = []) {
         const messages = [
             ...conversationHistory.map((msg) => {
                 if (msg.role === 'user') return new HumanMessage(msg.text);
-                // Bot messages from history — skip for simplicity
+                if (msg.role === 'bot') return new AIMessage(msg.text);
                 return null;
             }).filter(Boolean),
             new HumanMessage(message),

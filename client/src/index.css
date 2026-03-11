@@ -866,6 +866,211 @@ a:hover {
   letter-spacing: 0.02em;
 }
 
+/* ── Scheduler ── */
+.chat-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.chat-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.chat-toolbar-btn:hover,
+.chat-toolbar-btn.active {
+  background: rgba(102, 126, 234, 0.2);
+  border-color: var(--border-accent);
+  color: var(--text-accent);
+}
+
+.scheduler-panel {
+  position: fixed;
+  bottom: 170px;
+  right: 24px;
+  width: var(--chat-width);
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: rgba(15, 15, 42, 0.97);
+  border: 1px solid rgba(102, 126, 234, 0.3);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: var(--shadow-lg);
+  z-index: 210;
+  animation: fadeInUp 0.2s ease-out;
+}
+
+.scheduler-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-accent);
+  margin-bottom: 10px;
+}
+
+.scheduler-panel-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 4px;
+  transition: color var(--transition-fast);
+}
+
+.scheduler-panel-close:hover {
+  color: var(--text-primary);
+}
+
+.scheduler-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scheduler-input {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-family: inherit;
+  outline: none;
+  transition: border-color var(--transition-fast);
+}
+
+.scheduler-input:focus {
+  border-color: var(--accent-primary);
+}
+
+.scheduler-type-toggle {
+  display: flex;
+  gap: 6px;
+}
+
+.scheduler-type-btn {
+  flex: 1;
+  padding: 6px 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.scheduler-type-btn.active {
+  background: rgba(102, 126, 234, 0.25);
+  border-color: var(--accent-primary);
+  color: var(--text-accent);
+  font-weight: 600;
+}
+
+.scheduler-confirm-btn {
+  width: 100%;
+  padding: 8px 0;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--accent-gradient);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
+}
+
+.scheduler-confirm-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-glow);
+}
+
+.scheduler-confirm-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.scheduler-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 12px 6px;
+}
+
+.scheduler-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--radius-full);
+  background: rgba(102, 126, 234, 0.15);
+  border: 1px solid rgba(102, 126, 234, 0.25);
+  color: var(--text-accent);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.scheduler-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0;
+  border-radius: 50%;
+  transition: color var(--transition-fast);
+}
+
+.scheduler-chip-remove:hover {
+  color: var(--color-danger);
+}
+
+.scheduler-toast {
+  position: fixed;
+  bottom: 100px;
+  right: 20px;
+  z-index: 9999;
+  max-width: 320px;
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  background: rgba(30, 30, 60, 0.95);
+  border: 1px solid rgba(102, 126, 234, 0.35);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 500;
+  box-shadow: var(--shadow-lg);
+  animation: fadeInUp 0.25s ease-out;
+  backdrop-filter: blur(16px);
+}
+
+.scheduler-toast.scheduler-toast-error {
+  border-color: rgba(248, 113, 113, 0.4);
+  color: var(--color-danger);
+}
+
 /* ── Loading ── */
 .loading-container {
   display: flex;

@@ -73,4 +73,37 @@ export const api = {
     getHealth() {
         return fetchJSON(`${API_BASE}/health`);
     },
+
+    /**
+     * Create a scheduled email
+     * @param {string} city
+     * @param {'weather'|'forecast'} type
+     * @param {string} time  "HH:MM" 24h
+     * @param {string} [recipientEmail]
+     */
+    createSchedule(city, type, time, recipientEmail) {
+        const body = { city, type, time };
+        if (recipientEmail) body.recipientEmail = recipientEmail;
+        return postJSON(`${API_BASE}/schedules`, body);
+    },
+
+    /**
+     * List all active schedules
+     */
+    getSchedules() {
+        return fetchJSON(`${API_BASE}/schedules`);
+    },
+
+    /**
+     * Cancel a schedule by id
+     * @param {string} id
+     */
+    cancelSchedule(id) {
+        return fetch(`${API_BASE}/schedules/${encodeURIComponent(id)}`, { method: 'DELETE' })
+            .then((res) => res.json())
+            .then((data) => {
+                if (!data.success) throw new Error(data.error || 'Cancel failed');
+                return data.data;
+            });
+    },
 };

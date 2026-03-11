@@ -107,7 +107,90 @@ async function appendRow(weatherData, advice) {
     }
 }
 
+/**
+ * Write 5-day forecast data to a dedicated "Forecast" tab in the Google Sheet.
+ * Creates the tab if it doesn't exist, clears it if it does, then writes fresh data.
+ * @param {Object} forecastData - { city, country, daily: [{ date, tempMin, tempMax, humidity, weather, windAvg }] }
+ * @returns {{ written: boolean, sheetUrl: string|null, reason?: string }}
+ */
+async function writeForecastToSheet(forecastData) {
+    const sheets = await getSheetsClient();
+    if (!sheets) {
+        logger.warn('Skipping forecast sheet write — Google Sheets not configured');
+        return { written: false, sheetUrl: null, reason: 'Google Sheets not configured' };
+    }
+
+    const spreadsheetId = config.googleSheets.sheetId;
+    const tabName = 'Forecast';
+
+    try {
+        // Check if the Forecast tab exists
+        const spreadsheet = await sheets.spreadsheets.get({ spreadsheetId });
+        const existingTab = spreadsheet.data.sheets.find(
+            (s) => s.properties.title === tabName
+        );
+
+        if (existingTab) {
+            // Clear the existing tab
+            await sheets.spreadsheets.values.clear({
+                spreadsheetId,
+                range: `${tabName}!A:F`,
+            });
+            logger.info('Cleared existing Forecast tab');
+        } else {
+            // Create the tab
+            await sheets.spreadsheets.batchUpdate({
+                spreadsheetId,
+                requestBody: {
+                    requests: [
+                        {
+                            addSheet: {
+                                properties: { title: tabName },
+                            },
+                        },
+                    ],
+                },
+            });
+            logger.info('Created new Forecast tab');
+        }
+
+        // Prepare header + data rows
+        const headers = ['Date', 'Temp Min (°C)', 'Temp Max (°C)', 'Humidity (%)', 'Weather', 'Wind (m/s)'];
+        const rows = forecastData.daily.map((day) => [
+            day.date,
+            day.tempMin,
+            day.tempMax,
+            day.humidity,
+            day.weather?.description || '',
+            day.windAvg,
+        ]);
+
+        // Add a title row with city info
+        const titleRow = [`5-Day Forecast for ${forecastData.city}, ${forecastData.country}`, '', '', '', '', `Generated: ${new Date().toLocaleString()}`];
+
+        await sheets.spreadsheets.values.update({
+            spreadsheetId,
+            range: `${tabName}!A1:F${rows.length + 2}`,
+            valueInputOption: 'RAW',
+            requestBody: {
+                values: [titleRow, headers, ...rows],
+            },
+        });
+
+        const sheetUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit#gid=${
+            existingTab ? existingTab.properties.sheetId : (await sheets.spreadsheets.get({ spreadsheetId })).data.sheets.find((s) => s.properties.title === tabName).properties.sheetId
+        }`;
+
+        logger.info('Forecast data written to Google Sheet', { sheetUrl });
+        return { written: true, sheetUrl };
+    } catch (error) {
+        logger.error('Failed to write forecast to Google Sheet', { error: error.message });
+        throw error;
+    }
+}
+
 module.exports = {
     appendRow,
+    writeForecastToSheet,
     getSheetsClient,
 };

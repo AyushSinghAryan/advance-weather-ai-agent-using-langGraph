@@ -235,9 +235,141 @@ async function sendDailyEmail(weatherData, advice, recipientOverride) {
   }
 }
 
+/**
+ * Generate styled HTML email body for 5-day forecast with Google Sheet link
+ */
+function buildForecastEmailHTML(forecastData, sheetUrl) {
+  const forecastRows = forecastData.daily
+    .map(
+      (day) => `
+    <tr>
+      <td style="padding: 10px 12px; border-bottom: 1px solid #2a2a3e; color: #e0e0ff; font-size: 14px;">${day.date}</td>
+      <td style="padding: 10px 12px; border-bottom: 1px solid #2a2a3e; color: #e0e0ff; font-size: 14px; text-align:center;">
+        ${getWeatherEmoji(day.weather?.main)} ${day.weather?.description || ''}
+      </td>
+      <td style="padding: 10px 12px; border-bottom: 1px solid #2a2a3e; color: #80b0ff; font-size: 14px; text-align:center;">${day.tempMin}°</td>
+      <td style="padding: 10px 12px; border-bottom: 1px solid #2a2a3e; color: #ff9080; font-size: 14px; text-align:center;">${day.tempMax}°</td>
+      <td style="padding: 10px 12px; border-bottom: 1px solid #2a2a3e; color: #a0a0c0; font-size: 14px; text-align:center;">${day.humidity}%</td>
+    </tr>
+  `
+    )
+    .join('');
+
+  const sheetButton = sheetUrl
+    ? `
+    <div style="text-align:center; margin: 24px 0;">
+      <a href="${sheetUrl}" target="_blank"
+         style="display:inline-block; background: linear-gradient(135deg, #34a853, #0f9d58); color:#fff; padding: 14px 28px; border-radius: 8px; text-decoration:none; font-weight:bold; font-size:15px; letter-spacing:0.5px;">
+        📊 Open Google Sheet
+      </a>
+      <p style="margin:8px 0 0; color:#6060a0; font-size:12px;">
+        Full forecast data has been saved to your Google Sheet
+      </p>
+    </div>`
+    : '';
+
+  return `
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="margin:0; padding:0; background-color:#0f0f1a; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
+  <div style="max-width:600px; margin:0 auto; background: linear-gradient(135deg, #1a1a2e, #16213e); border-radius:12px; overflow:hidden; border:1px solid #2a2a3e;">
+    
+    <!-- Header -->
+    <div style="background: linear-gradient(135deg, #34a853, #0f9d58); padding: 32px 24px; text-align:center;">
+      <h1 style="margin:0; font-size:26px; color:#fff;">📅 5-Day Weather Forecast</h1>
+      <p style="margin:8px 0 0; color:rgba(255,255,255,0.85); font-size:14px;">
+        ${forecastData.city}${forecastData.country ? ', ' + forecastData.country : ''} — Generated ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+      </p>
+    </div>
+
+    <!-- Forecast Table -->
+    <div style="padding: 24px;">
+      <table style="width:100%; border-collapse:collapse; background:rgba(255,255,255,0.03); border-radius:8px; overflow:hidden;">
+        <thead>
+          <tr style="background:rgba(52,168,83,0.15);">
+            <th style="padding:10px 12px; text-align:left; color:#34a853; font-size:12px; text-transform:uppercase; letter-spacing:1px;">Date</th>
+            <th style="padding:10px 12px; text-align:center; color:#34a853; font-size:12px; text-transform:uppercase; letter-spacing:1px;">Condition</th>
+            <th style="padding:10px 12px; text-align:center; color:#34a853; font-size:12px; text-transform:uppercase; letter-spacing:1px;">Min</th>
+            <th style="padding:10px 12px; text-align:center; color:#34a853; font-size:12px; text-transform:uppercase; letter-spacing:1px;">Max</th>
+            <th style="padding:10px 12px; text-align:center; color:#34a853; font-size:12px; text-transform:uppercase; letter-spacing:1px;">Humidity</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${forecastRows}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Google Sheet Button -->
+    ${sheetButton}
+
+    <!-- Footer -->
+    <div style="padding:16px 24px; text-align:center; border-top:1px solid #2a2a3e;">
+      <p style="margin:0; color:#6060a0; font-size:12px;">
+        Powered by OpenWeather • Weather Assistant v1.0
+      </p>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+/**
+ * Send forecast email with Google Sheet link via Gmail API
+ * @param {Object} forecastData - Forecast data from getDailyForecast
+ * @param {string|null} sheetUrl - URL to the Google Sheet (can be null)
+ * @param {string} [recipientOverride] - Optional recipient email
+ */
+async function sendForecastEmailWithSheet(forecastData, sheetUrl, recipientOverride) {
+  const gmail = getGmailClient();
+  if (!gmail) {
+    logger.warn('Skipping forecast email — Gmail OAuth2 not configured');
+    return { sent: false, reason: 'Gmail OAuth2 not configured' };
+  }
+
+  const to = recipientOverride || config.gmail.recipient;
+  if (!to) {
+    logger.warn('Skipping forecast email — no recipient configured');
+    return { sent: false, reason: 'No recipient configured' };
+  }
+
+  const from = config.gmail.user;
+  if (!from) {
+    logger.warn('Skipping forecast email — GMAIL_USER not configured');
+    return { sent: false, reason: 'GMAIL_USER not configured' };
+  }
+
+  const html = buildForecastEmailHTML(forecastData, sheetUrl);
+  const subject = `📅 5-Day Forecast for ${forecastData.city} — ${forecastData.daily.length} days`;
+
+  try {
+    const raw = createRawEmail({
+      from: `"Weather Assistant 🌤" <${from}>`,
+      to,
+      subject,
+      html,
+    });
+
+    const response = await gmail.users.messages.send({
+      userId: 'me',
+      requestBody: { raw },
+    });
+
+    const messageId = response.data.id;
+    logger.info(`Forecast email sent to ${to} via Gmail API`, { messageId });
+    return { sent: true, messageId };
+  } catch (error) {
+    logger.error('Failed to send forecast email via Gmail API', { error: error.message });
+    throw error;
+  }
+}
+
 module.exports = {
   sendDailyEmail,
+  sendForecastEmailWithSheet,
   buildEmailHTML,
+  buildForecastEmailHTML,
   getWeatherEmoji,
   getOAuth2Client,
 };
