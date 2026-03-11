@@ -21,6 +21,12 @@ jest.mock('../src/services/sheets', () => ({
     getSheetsClient: jest.fn(),
 }));
 
+jest.mock('../src/services/scheduler', () => ({
+    scheduleEmail: jest.fn(),
+    getSchedules: jest.fn(),
+    cancelSchedule: jest.fn(),
+}));
+
 jest.mock('../src/config', () => ({
     port: 3001,
     nodeEnv: 'test',
@@ -70,11 +76,11 @@ const mockForecast = {
 
 describe('Agent Module', () => {
     describe('Tools', () => {
-        const { allTools, getWeatherTool, getForecastTool, sendEmailTool, logToSheetTool } =
+        const { allTools, getWeatherTool, getForecastTool, sendEmailTool, logToSheetTool, sendForecastEmailTool, scheduleEmailTool } =
             require('../src/agent/tools');
 
-        test('exports 4 tools', () => {
-            expect(allTools).toHaveLength(4);
+        test('exports 6 tools', () => {
+            expect(allTools).toHaveLength(6);
         });
 
         test('all tools have name, description, and schema', () => {
@@ -90,6 +96,8 @@ describe('Agent Module', () => {
             expect(getForecastTool.name).toBe('get_forecast');
             expect(sendEmailTool.name).toBe('send_email');
             expect(logToSheetTool.name).toBe('log_to_sheet');
+            expect(sendForecastEmailTool.name).toBe('send_forecast_email');
+            expect(scheduleEmailTool.name).toBe('schedule_email');
         });
 
         test('get_weather tool calls weather service', async () => {

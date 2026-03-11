@@ -5,6 +5,7 @@ const logger = require('./utils/logger');
 const weatherRoutes = require('./routes/weather');
 const chatRoutes = require('./routes/chat');
 const gmailAuthRoutes = require('./routes/gmailAuth');
+const schedulerRoutes = require('./routes/scheduler');
 const { initScheduler, runDailyJob } = require('./jobs/daily');
 
 const app = express();
@@ -32,6 +33,7 @@ app.use((req, res, next) => {
 app.use('/api/weather', weatherRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/auth/gmail', gmailAuthRoutes);
+app.use('/api/schedules', schedulerRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {
