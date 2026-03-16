@@ -1,135 +1,145 @@
 # advance-weather-ai-agent-using-langGraph
 
-An intelligent weather assistant powered by **Google Gemini AI** and **LangGraph.js** that provides real-time weather data, actionable advice, and automated notifications.
+An AI-powered weather assistant with a React frontend and Node.js backend, built using LangGraph + Gemini for tool-driven chat workflows.
+
+It fetches weather data, generates dynamic advice, sends Gmail reports, writes to Google Sheets, supports scheduling, and includes Telegram bot integration.
 
 ## ✨ Features
 
-- 🌤 **Real-time Weather** — Current weather and 5-day forecast via OpenWeather API
-- 🤖 **AI Agent** — Natural language chat powered by Google Gemini with tool-calling via LangGraph
-- 📧 **Email Reports** — Styled HTML weather emails sent via Gmail API (OAuth2)
-- 📊 **Google Sheets Logging** — Automatically logs weather data to Google Sheets
-- 🧠 **Smart Advice Engine** — Generates tips for umbrella, hydration, clothing, sunscreen, etc.
-- ⏰ **Daily Cron Job** — Automated daily weather reports at a configurable time
+- 🌤 Real-time weather for today, tomorrow, and 5-day forecast (OpenWeather)
+- 🤖 Gemini + LangGraph agent with tool-calling for multi-step weather actions
+- 🧠 Dynamic advice generation with Groq (plus reliable local fallback rules)
+- 😈 Configurable humorous/snarky advice tone with emoji-friendly tips
+- 📧 Styled Gmail weather/forecast emails (OAuth2)
+- 📊 Google Sheets weather logging + forecast sheet links in emails
+- ⏰ Scheduled one-shot weather/forecast emails at user-selected times
+- 📅 Daily cron automation for weather reporting
+- 💬 In-app chat assistant and Telegram bot support
 
-## 🏗 Architecture
+## 🧱 Project Structure
 
-```
-├── client/          # React frontend (Vite)
-│   ├── src/
-│   │   ├── components/  # Chat, Weather cards, Forecast views
-│   │   └── ...
-│   └── ...
-├── server/          # Node.js + Express backend
-│   ├── src/
-│   │   ├── agent/       # LangGraph AI agent (graph, tools)
-│   │   ├── services/    # Weather, Gmail, Sheets, Advice
-│   │   ├── routes/      # API endpoints
-│   │   ├── jobs/        # Cron scheduler
-│   │   └── utils/       # Logger
-│   └── ...
+```text
+.
+├── client/                      # React + Vite frontend
+│   └── src/
+│       ├── components/          # Weather card, advice panel, chat UI
+│       ├── pages/               # Today, Tomorrow, Forecast pages
+│       └── services/            # API client
+├── server/                      # Express backend
+│   └── src/
+│       ├── agent/               # LangGraph graph + tools
+│       ├── jobs/                # Daily cron jobs
+│       ├── routes/              # REST APIs (weather/chat/scheduler/auth)
+│       ├── services/            # Weather, advice, gmail, sheets, telegram
+│       └── utils/               # Logger and helpers
 └── README.md
 ```
 
 ## 🛠 Tech Stack
 
-| Layer      | Technology                                                    |
-| ---------- | ------------------------------------------------------------- |
-| Frontend   | React, Vite, CSS                                              |
-| Backend    | Node.js, Express                                              |
-| AI Agent   | Google Gemini 2.5 Flash, LangGraph.js, LangChain              |
-| Email      | Gmail API (OAuth2)                                            |
-| Sheets     | Google Sheets API v4 (Service Account)                        |
-| Weather    | OpenWeather API                                               |
-| Scheduler  | node-cron                                                     |
+| Layer | Tech |
+| --- | --- |
+| Frontend | React, Vite, CSS |
+| Backend | Node.js, Express |
+| AI Agent | LangGraph, LangChain, Gemini 2.5 Flash |
+| Advice LLM | Groq Chat Completions API |
+| Weather | OpenWeather API |
+| Email | Gmail API (OAuth2) |
+| Spreadsheets | Google Sheets API |
+| Scheduling | node-cron |
+| Messaging | node-telegram-bot-api |
 
-## 🚀 Getting Started
+## 🚀 Quick Start
 
-### Prerequisites
-
-- Node.js ≥ 18
-- An [OpenWeather API key](https://openweathermap.org/api)
-- Google Cloud project with Gmail API & Sheets API enabled
-- [Gemini API key](https://aistudio.google.com/apikey)
-
-### Installation
+### 1) Clone and install
 
 ```bash
-# Clone the repo
 git clone https://github.com/AyushSinghAryan/advance-weather-ai-agent-using-langGraph.git
 cd advance-weather-ai-agent-using-langGraph
 
-# Install server dependencies
-cd server
-npm install
-
-# Install client dependencies
-cd ../client
-npm install
+cd server && npm install
+cd ../client && npm install
 ```
 
-### Configuration
+### 2) Configure backend env
 
-Create a `.env` file in the `server/` directory:
+Create `server/.env` (or copy from `server/.env.example`) and set:
 
 ```env
-# OpenWeather API
+# OpenWeather
 OPENWEATHER_API_KEY=your_openweather_api_key
 DEFAULT_CITY=London
+
+# Gemini (agent)
+GEMINI_API_KEY=your_gemini_api_key
+
+# Groq (dynamic advice)
+GROQ_API_KEY=your_groq_api_key
+GROQ_API_URL=https://api.groq.com/openai/v1
+GROQ_MODEL=llama-3.1-8b-instant
+GROQ_TIMEOUT_MS=7000
 
 # Gmail OAuth2
 GMAIL_USER=your-email@gmail.com
 EMAIL_RECIPIENT=recipient@gmail.com
-GMAIL_CLIENT_ID=your_client_id
-GMAIL_CLIENT_SECRET=your_client_secret
-GMAIL_REFRESH_TOKEN=your_refresh_token
+GMAIL_CLIENT_ID=your_gmail_client_id
+GMAIL_CLIENT_SECRET=your_gmail_client_secret
+GMAIL_REFRESH_TOKEN=your_gmail_refresh_token
 
 # Google Sheets
-GOOGLE_SHEET_ID=your_sheet_id
+GOOGLE_SHEET_ID=your_google_sheet_id
 GOOGLE_SERVICE_ACCOUNT_EMAIL=your-sa@your-project.iam.gserviceaccount.com
 GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nYOUR_KEY_HERE\n-----END PRIVATE KEY-----"
 
-# Google Gemini AI
-GEMINI_API_KEY=your_gemini_api_key
+# Telegram (optional)
+TELEGRAM_BOT_TOKEN=your_telegram_bot_token
 
-# Server
+# Server / scheduler
 PORT=3001
 NODE_ENV=development
-
-# Cron Schedule (default: 7:00 AM daily)
 CRON_SCHEDULE=0 7 * * *
 ```
 
-### Running
+### 3) Run
 
 ```bash
-# Start the server
+# terminal 1
 cd server
 npm start
 
-# Start the client (in a new terminal)
+# terminal 2
 cd client
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser.
+Frontend: http://localhost:5173  
+Backend health: http://localhost:3001/api/health
 
-## 🤖 AI Agent Tools
+## 🤖 Agent Tooling
 
-The Gemini-powered agent can perform these actions via natural language:
+The AI agent can call these tools:
 
-| Tool             | Description                                        |
-| ---------------- | -------------------------------------------------- |
-| `get_weather`    | Fetch current weather + advice for any city         |
-| `get_forecast`   | Fetch 5-day weather forecast for any city           |
-| `send_email`     | Send a styled weather report email                  |
-| `log_to_sheet`   | Log weather data to Google Sheets                   |
+| Tool | Description |
+| --- | --- |
+| `get_weather` | Current weather + advice |
+| `get_forecast` | 5-day weather forecast |
+| `send_email` | Send current-weather report email |
+| `log_to_sheet` | Log weather/advice to Google Sheets |
+| `send_forecast_email` | Email 5-day forecast with sheet link |
+| `schedule_email` | Schedule weather/forecast email at a specific time |
 
-### Example Chat Commands
+## 💬 Example Prompts
 
-- *"What's the weather in Tokyo?"*
-- *"Send me a weather email for Delhi"*
-- *"Log London weather to the sheet"*
-- *"Get the 5-day forecast for New York"*
+- "What is the weather in London right now?"
+- "Send weather of Delhi to me by email"
+- "Schedule a forecast email for Mumbai at 18:30"
+- "Log Tokyo weather to sheet"
+
+## 🔒 Notes
+
+- Dynamic Groq advice is used when available.
+- If Groq fails or returns invalid output, the app automatically falls back to local rule-based advice.
+- Do not commit real `.env` secrets to Git.
 
 ## 📄 License
 

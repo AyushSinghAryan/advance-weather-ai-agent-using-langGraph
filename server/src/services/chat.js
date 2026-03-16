@@ -1,5 +1,5 @@
 const weatherService = require('./weather');
-const { generateAdvice } = require('./advice');
+const { generateDynamicAdvice } = require('./advice');
 const logger = require('../utils/logger');
 
 /**
@@ -119,7 +119,7 @@ async function processMessage(message, city) {
                     };
                 }
                 const weather = await weatherService.getCurrentWeather(extractedCity);
-                const advice = generateAdvice(weather);
+                const advice = await generateDynamicAdvice(weather);
                 return {
                     reply: `**${weather.city}, ${weather.country}** — ${weather.weather.description}\n\n🌡 **${weather.temp}°C** (feels like ${weather.feelsLike}°C)\n💧 Humidity: ${weather.humidity}%\n💨 Wind: ${weather.wind.speed} m/s\n\n${advice.tips.map((t) => `${t.icon} **${t.title}**: ${t.message}`).join('\n')}`,
                     type: 'weather',
@@ -136,7 +136,7 @@ async function processMessage(message, city) {
                 }
                 const tomorrow = await weatherService.getTomorrowWeather(extractedCity);
                 const item = tomorrow.items[0];
-                const advice = generateAdvice(item);
+                const advice = await generateDynamicAdvice(item);
                 return {
                     reply: `**Tomorrow in ${tomorrow.city}, ${tomorrow.country}**\n\n🌡 **${item.temp}°C** (feels like ${item.feelsLike}°C)\n💧 Humidity: ${item.humidity}%\n💨 Wind: ${item.wind.speed} m/s\n☁️ ${item.weather.description}\n\n${advice.tips.map((t) => `${t.icon} **${t.title}**: ${t.message}`).join('\n')}`,
                     type: 'weather',

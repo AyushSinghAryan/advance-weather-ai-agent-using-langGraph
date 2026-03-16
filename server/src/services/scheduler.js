@@ -2,7 +2,7 @@ const cron = require('node-cron');
 const { randomUUID } = require('crypto');
 const { sendDailyEmail, sendForecastEmailWithSheet } = require('./gmail');
 const weatherService = require('./weather');
-const { generateAdvice } = require('./advice');
+const { generateDynamicAdvice } = require('./advice');
 const { writeForecastToSheet } = require('./sheets');
 const logger = require('../utils/logger');
 
@@ -84,7 +84,7 @@ function scheduleEmail(city, type, time, recipientEmail) {
                 await sendForecastEmailWithSheet(forecastData, sheetUrl, recipientEmail || undefined);
             } else {
                 const weather = await weatherService.getCurrentWeather(city);
-                const advice = generateAdvice(weather);
+                const advice = await generateDynamicAdvice(weather);
                 await sendDailyEmail(weather, advice, recipientEmail || undefined);
             }
             logger.info(`[Scheduler] Job ${id} completed successfully`);

@@ -7,6 +7,7 @@ const chatRoutes = require('./routes/chat');
 const gmailAuthRoutes = require('./routes/gmailAuth');
 const schedulerRoutes = require('./routes/scheduler');
 const { initScheduler, runDailyJob } = require('./jobs/daily');
+const { initTelegramBot } = require('./services/telegram');
 
 const app = express();
 
@@ -76,6 +77,9 @@ if (process.env.NODE_ENV !== 'test') {
 
         // Initialize the cron scheduler
         initScheduler();
+
+        // Initialize Telegram bot
+        initTelegramBot();
     });
 }
 

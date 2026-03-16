@@ -1,6 +1,6 @@
 const express = require('express');
 const { getCurrentWeather, getTomorrowWeather, getDailyForecast } = require('../services/weather');
-const { generateAdvice } = require('../services/advice');
+const { generateDynamicAdvice } = require('../services/advice');
 const logger = require('../utils/logger');
 
 const router = express.Router();
@@ -13,7 +13,7 @@ router.get('/today', async (req, res) => {
     try {
         const { city } = req.query;
         const weather = await getCurrentWeather(city);
-        const advice = generateAdvice(weather);
+        const advice = await generateDynamicAdvice(weather);
 
         res.json({
             success: true,
@@ -37,7 +37,7 @@ router.get('/tomorrow', async (req, res) => {
         const { city } = req.query;
         const forecast = await getTomorrowWeather(city);
         const primaryItem = forecast.items[0];
-        const advice = generateAdvice(primaryItem);
+        const advice = await generateDynamicAdvice(primaryItem);
 
         res.json({
             success: true,
@@ -68,15 +68,20 @@ router.get('/forecast', async (req, res) => {
         const forecast = await getDailyForecast(city);
 
         // Attach advice to each day
-        const dailyWithAdvice = forecast.daily.map((day) => ({
-            ...day,
-            advice: generateAdvice({
-                temp: day.tempAvg,
-                humidity: day.humidity,
-                weather: day.weather,
-                wind: { speed: day.windAvg },
-            }),
-        }));
+        const dailyWithAdvice = await Promise.all(
+            forecast.daily.map(async (day) => ({
+                ...day,
+                advice: await generateDynamicAdvice({
+                    city: forecast.city,
+                    country: forecast.country,
+                    temp: day.tempAvg,
+                    feelsLike: day.tempAvg,
+                    humidity: day.humidity,
+                    weather: day.weather,
+                    wind: { speed: day.windAvg },
+                }),
+            }))
+        );
 
         res.json({
             success: true,
