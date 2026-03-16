@@ -52,10 +52,10 @@ function buildEmailHTML(weatherData, advice) {
       (tip) => `
     <tr>
       <td style="padding: 12px 16px; border-bottom: 1px solid #2a2a3e;">
-        <span style="font-size: 24px; margin-right: 8px;">${tip.icon}</span>
-        <strong style="color: #e0e0ff;">${tip.title}</strong>
+        <span style="font-size: 25px; margin-right: 8px; color:#ffd76a;">${tip.icon}</span>
+        <strong style="color: #f4f6ff; font-size:16px;">${tip.title}</strong>
         <br/>
-        <span style="color: #a0a0c0; font-size: 14px;">${tip.message}</span>
+        <span style="color: #c8cdea; font-size: 15px; line-height:1.6;">${tip.message}</span>
       </td>
     </tr>
   `

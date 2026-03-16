@@ -29,6 +29,17 @@ const config = {
     apiKey: process.env.GEMINI_API_KEY,
   },
 
+  groq: {
+    apiKey: process.env.GROQ_API_KEY,
+    apiUrl: process.env.GROQ_API_URL || 'https://api.groq.com/openai/v1',
+    model: process.env.GROQ_MODEL,
+    timeoutMs: process.env.GROQ_TIMEOUT_MS ? parseInt(process.env.GROQ_TIMEOUT_MS, 10) : undefined,
+  },
+
+  telegram: {
+    botToken: process.env.TELEGRAM_BOT_TOKEN,
+  },
+
   cron: {
     schedule: process.env.CRON_SCHEDULE || '0 7 * * *',
   },

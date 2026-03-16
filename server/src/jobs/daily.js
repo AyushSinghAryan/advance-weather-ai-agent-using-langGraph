@@ -1,7 +1,7 @@
 const cron = require('node-cron');
 const config = require('../config');
 const { getCurrentWeather } = require('../services/weather');
-const { generateAdvice } = require('../services/advice');
+const { generateDynamicAdvice } = require('../services/advice');
 const { sendDailyEmail } = require('../services/gmail');
 const { appendRow } = require('../services/sheets');
 const logger = require('../utils/logger');
@@ -22,7 +22,7 @@ async function runDailyJob() {
         logger.info(`Weather fetched: ${weather.temp}°C in ${weather.city}`);
 
         // 2. Generate advice
-        const advice = generateAdvice(weather);
+        const advice = await generateDynamicAdvice(weather);
         logger.info(`Advice generated: ${advice.tips.length} tips`);
 
         // 3. Send email (non-blocking failure)

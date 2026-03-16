@@ -1,7 +1,7 @@
 const { tool } = require('@langchain/core/tools');
 const { z } = require('zod');
 const weatherService = require('../services/weather');
-const { generateAdvice } = require('../services/advice');
+const { generateDynamicAdvice } = require('../services/advice');
 const { sendDailyEmail, sendForecastEmailWithSheet } = require('../services/gmail');
 const { appendRow, writeForecastToSheet } = require('../services/sheets');
 const logger = require('../utils/logger');
@@ -14,7 +14,7 @@ const getWeatherTool = tool(
         logger.info(`[Tool] get_weather called for: ${city}`);
         try {
             const weather = await weatherService.getCurrentWeather(city);
-            const advice = generateAdvice(weather);
+            const advice = await generateDynamicAdvice(weather);
             return JSON.stringify({
                 success: true,
                 city: weather.city,
@@ -85,7 +85,7 @@ const sendEmailTool = tool(
         logger.info(`[Tool] send_email called for: ${city}`);
         try {
             const weather = await weatherService.getCurrentWeather(city);
-            const advice = generateAdvice(weather);
+            const advice = await generateDynamicAdvice(weather);
             const result = await sendDailyEmail(weather, advice, recipientEmail || undefined);
             return JSON.stringify({
                 success: true,
@@ -123,7 +123,7 @@ const logToSheetTool = tool(
         logger.info(`[Tool] log_to_sheet called for: ${city}`);
         try {
             const weather = await weatherService.getCurrentWeather(city);
-            const advice = generateAdvice(weather);
+            const advice = await generateDynamicAdvice(weather);
             const result = await appendRow(weather, advice);
             return JSON.stringify({
                 success: true,
