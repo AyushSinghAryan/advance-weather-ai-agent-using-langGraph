@@ -1,4 +1,4 @@
-# advance-weather-ai-agent-using-langGraph
+# advance-weather-ai-chat-agent-using-langGraph
 
 An AI-powered weather assistant with a React frontend and Node.js backend, built using LangGraph + Gemini for tool-driven chat workflows.
 
